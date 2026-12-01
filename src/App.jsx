@@ -122,6 +122,37 @@ const getMetadataKey = (key) =>
 // Supports metadata written by earlier versions of the app.
 const getLegacyMetadataKey = (key) => String(key || "").replaceAll("/", "__");
 
+// Prefer the English embedded audio track when the browser exposes the
+// HTMLMediaElement.audioTracks API (supported by Safari). Browsers without
+// this API keep using the file's embedded default audio track.
+const selectEnglishAudioTrack = (video) => {
+  const tracks = video?.audioTracks;
+  if (!tracks || tracks.length === 0) return false;
+
+  const englishIndex = Array.from({ length: tracks.length }, (_, index) => index).find(
+    (index) => {
+      const track = tracks[index];
+      const language = String(track?.language || "").toLowerCase();
+      const label = String(track?.label || "").toLowerCase();
+      return (
+        language === "en" ||
+        language.startsWith("en-") ||
+        language === "eng" ||
+        label.includes("english") ||
+        label.includes("[en]")
+      );
+    },
+  );
+
+  // Do not disable the browser's selected track if English cannot be identified.
+  if (englishIndex === undefined) return false;
+
+  for (let index = 0; index < tracks.length; index += 1) {
+    tracks[index].enabled = index === englishIndex;
+  }
+  return true;
+};
+
 function App() {
 
   return (
@@ -2482,12 +2513,19 @@ const metadataKey = getMetadataKey(video.key);
 
                   playsInline
 
-                  onLoadedMetadata={() => {
+                  onLoadedMetadata={(event) => {
+
+                    // Select English before synchronized playback is restored.
+                    selectEnglishAudioTrack(event.currentTarget);
 
                     if (latestStateRef.current)
 
                       applyState(latestStateRef.current, true);
 
+                  }}
+                  onCanPlay={(event) => {
+                    // Safari can finish exposing alternate tracks after metadata loads.
+                    selectEnglishAudioTrack(event.currentTarget);
                   }}
 
                   onPlay={onPlay}

@@ -62,6 +62,7 @@ import {
   Pencil,
 
   Trash2,
+    Download
 
 } from "lucide-react";
 
@@ -686,6 +687,46 @@ function WatchParty() {
     return () => clearInterval(timer);
   }, [joined, playing, memberList, publishState]);
 
+  const downloadRemoteVideo = async () => {
+  if (!remoteMedia?.key || !firebaseUser || !currentRoomRef.current) {
+    setNotice("No cloud video is selected.");
+    return;
+  }
+
+  beginLoading("Preparing download");
+
+  try {
+    const token = await firebaseUser.getIdToken();
+
+    const response = await fetch(`${WORKER_URL}/download-url`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        roomId: currentRoomRef.current,
+        key: remoteMedia.key,
+        filename: remoteMedia.name || remoteMedia.key.split("/").pop(),
+      }),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Could not prepare download");
+    }
+
+    // Content-Disposition on the signed URL instructs the browser to download.
+    window.location.assign(result.downloadUrl);
+  } catch (error) {
+    console.error("Download failed:", error);
+    setNotice(`Download failed: ${error.message}`);
+  } finally {
+    endLoading();
+  }
+};
+  
   const loadRemoteVideo = useCallback(async (media, user, targetRoom) => {
 
     if (!media?.key || !user || !targetRoom || !WORKER_URL) return;
@@ -2655,6 +2696,16 @@ const metadataKey = getMetadataKey(video.key);
                   />
                   <strong>{volumePercent}%</strong>
                 </label>
+              )}
+              {videoUrl && remoteMedia && (
+                <button
+                  className="btn"
+                  onClick={downloadRemoteVideo}
+                  title="Download this video"
+                >
+                  <Download size={14} />
+                  Download
+                </button>
               )}
 
             </div>
